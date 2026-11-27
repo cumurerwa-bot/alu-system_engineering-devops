@@ -11,15 +11,25 @@ else
     echo 'ENABLED=1' >> /etc/default/haproxy
 fi
 
-# Preserve header capitalization and append frontend/backend config (idempotent)
+# Preserve header capitalization only where HAProxy supports it (2.x+)
+CASE_ADJUST=""
+CASE_OPT=""
+HAP_MAJOR=$(haproxy -v | head -n1 | sed -E 's/^[^0-9]*([0-9]+)\..*/\1/')
+if [ "$HAP_MAJOR" -ge 2 ]; then
+    CASE_ADJUST="    h1-case-adjust x-served-by X-Served-By"
+    CASE_OPT="    option h1-case-adjust-bogus-client"
+fi
+
 if ! grep -q "7417-web-01" /etc/haproxy/haproxy.cfg; then
-    sed -i '/^global/a \    h1-case-adjust x-served-by X-Served-By' /etc/haproxy/haproxy.cfg
-cat >> /etc/haproxy/haproxy.cfg << 'CFG'
+    if [ -n "$CASE_ADJUST" ]; then
+        sed -i "/^global/a \\$CASE_ADJUST" /etc/haproxy/haproxy.cfg
+    fi
+    cat >> /etc/haproxy/haproxy.cfg << CFG
 
 frontend http_front
     bind *:80
     mode http
-    option h1-case-adjust-bogus-client
+${CASE_OPT}
     default_backend http_back
 
 backend http_back
